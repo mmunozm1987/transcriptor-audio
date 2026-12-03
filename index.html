@@ -9,6 +9,7 @@
   --bg:#f6f7f9;--panel:#fff;--fg:#1c1f24;--mut:#6b7280;--line:#e3e6ea;--accent:#2f5fd0;--accent-fg:#fff;
   --err:#b42318;--errbg:#fdecea;--warnbg:#fff6e0;--warn:#8a5a00;--okbg:#e8f6ee;--ok:#176b3a;
   --c0:hsl(215 70% 38%);--c1:hsl(355 70% 38%);--c2:hsl(140 70% 30%);--c3:hsl(28 80% 38%);--c4:hsl(280 60% 42%);--c5:hsl(175 70% 28%);
+  --hit:rgba(255,213,0,.5);--hitcur:rgba(255,140,0,.85);
 }
 @media (prefers-color-scheme:dark){:root{
   --bg:#121417;--panel:#1b1e23;--fg:#e8eaed;--mut:#9aa0a6;--line:#2c3036;--accent:#6b93f0;--accent-fg:#0d1530;
@@ -29,6 +30,11 @@ h2{font-size:.95rem;margin:0 0 10px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:12px}
 label.f{display:block;font-size:.82rem;color:var(--mut);margin-bottom:4px}
 select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit}
+input[type=search]{flex:1;min-width:200px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit}
+.tools select{width:auto}
+.w.hit{background:var(--hit);color:#111;border-radius:3px}
+.w.hit.cur{background:var(--hitcur);outline:2px solid var(--hitcur)}
+#qInfo{font-size:.85rem;min-width:140px}
 .chk{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:.9rem}
 button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--fg);padding:8px 14px}
 button:hover:not(:disabled){border-color:var(--accent)}button:disabled{opacity:.55;cursor:default}
@@ -62,12 +68,14 @@ small,.mut{color:var(--mut)}
 
 <div class="wrap">
   <section class="card" id="formCard">
-    <h2>1. Adjunta tu audio</h2>
+    <h2>1. Adjunta tu audio o pega su enlace</h2>
     <label class="drop" id="drop">
       <input type="file" id="file" accept="audio/*,video/*,.mp3,.wav,.m4a,.ogg,.opus,.flac,.aac,.mp4,.webm" hidden>
       <span id="dropText">Arrastra un audio aquí o <b>haz clic para adjuntar</b></span>
     </label>
-    <div class="grid">
+    <label class="f" for="url" style="margin-top:12px">…o pega el enlace directo a un archivo de audio</label>
+    <input type="url" id="url" placeholder="https://sitio.com/audio.mp3" autocomplete="off" style="width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit">
+    <div class="grid" style="margin-top:12px">
       <div><label class="f" for="model">Precisión</label><select id="model"></select></div>
       <div><label class="f" for="lang">Idioma</label>
         <select id="lang"><option value="es" selected>Español</option><option value="auto">Detectar</option><option value="en">Inglés</option><option value="pt">Portugués</option><option value="fr">Francés</option><option value="de">Alemán</option><option value="it">Italiano</option></select></div>
@@ -77,7 +85,7 @@ small,.mut{color:var(--mut)}
     <label class="chk"><input type="checkbox" id="diarize" checked> Identificar interlocutores</label>
     <div style="margin-top:14px"><button class="primary" id="go" disabled>Transcribir</button></div>
     <div id="formMsg"></div>
-    <p class="priv">El audio se procesa dentro de tu navegador y no se envía ni se guarda en ningún servidor. Solo se descargan los modelos de transcripción (una vez; luego quedan en tu navegador) desde Hugging Face. La transcripción vive únicamente en esta pestaña: expórtala antes de cerrarla.</p>
+    <p class="priv">El audio se procesa dentro de tu navegador y no se envía ni se guarda en ningún servidor (si pegas un enlace, tu navegador lo descarga directamente del sitio de origen, sin intermediarios). Solo se descargan los modelos de transcripción (una vez; luego quedan en tu navegador) desde Hugging Face. La transcripción vive únicamente en esta pestaña: expórtala antes de cerrarla.</p>
   </section>
 
   <section class="card hidden" id="progCard">
@@ -90,7 +98,13 @@ small,.mut{color:var(--mut)}
   <section class="card hidden" id="resCard">
     <div class="tools">
       <h2 style="margin:0" id="resTitle">Transcripción</h2><span class="sp"></span>
-      <label><select id="wtMode"><option value="seg">Tiempo por frase</option><option value="word">Tiempo en cada palabra</option></select></label>
+      <label><select id="blockMode" title="Cómo se separa la transcripción"><option value="cycles" selected>Bloques de 5 a 10 segundos</option><option value="turns">Una intervención por bloque</option></select></label>
+      <label><select id="wtMode"><option value="seg">Tiempo por bloque</option><option value="word">Tiempo en cada palabra</option></select></label>
+    </div>
+    <div class="tools" style="margin-top:10px">
+      <input type="search" id="q" placeholder="Buscar una frase en la transcripción…" autocomplete="off" aria-label="Buscar una frase">
+      <button id="qPrev" title="Coincidencia anterior (Mayús + Enter)" aria-label="Anterior">▲</button><button id="qNext" title="Siguiente coincidencia (Enter)" aria-label="Siguiente">▼</button>
+      <span id="qInfo" class="mut"></span>
     </div>
     <div class="tools" style="margin-top:10px">
       <button id="exPdf" class="primary">Descargar PDF</button><button id="exTxt">Descargar TXT</button><button id="exCopy">Copiar texto</button>
@@ -128,16 +142,40 @@ async function detect() {
     const o = el('option', '', v.label); o.value = k; sel.append(o);
   }
   sel.value = (caps.webgpu && caps.f16) ? 'turbo' : 'small';
-  $('go').disabled = !$('file').files[0];
+  updateGo();
 }
-detect();
 
 /* ---------- archivo ---------- */
 const drop = $('drop'), file = $('file');
-file.onchange = () => { $('dropText').replaceChildren(file.files[0] ? el('b', '', file.files[0].name) : document.createTextNode('Arrastra un audio aquí o haz clic para adjuntar')); $('go').disabled = !file.files[0]; };
+function validUrl() { try { return /^https?:$/.test(new URL($('url').value.trim()).protocol); } catch { return false; } }
+function updateGo() { $('go').disabled = !(file.files[0] || validUrl()); }
+file.onchange = () => { $('dropText').replaceChildren(file.files[0] ? el('b', '', file.files[0].name) : document.createTextNode('Arrastra un audio aquí o haz clic para adjuntar')); if (file.files[0]) $('url').value = ''; updateGo(); };
+$('url').oninput = () => { if ($('url').value.trim() && file.files[0]) { file.value = ''; file.onchange(); } updateGo(); };
 ['dragenter', 'dragover'].forEach((e) => drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.add('over'); }));
 ['dragleave', 'drop'].forEach((e) => drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', (ev) => { if (ev.dataTransfer.files.length) { file.files = ev.dataTransfer.files; file.onchange(); } });
+detect();
+
+/* Descarga directa desde el navegador: solo funciona si el sitio de origen permite el acceso (CORS). */
+async function fetchAudio(url) {
+  let resp;
+  try { resp = await fetch(url); }
+  catch { throw new Error('El navegador no pudo descargar ese enlace. Lo más probable es que ese sitio no permita que otras páginas lean su audio (o el enlace no es https). Descarga el audio desde ese sitio y adjúntalo como archivo.'); }
+  if (!resp.ok) throw new Error('El sitio respondió con error ' + resp.status + '. Revisa que el enlace sea público y directo al archivo de audio.');
+  const ct = (resp.headers.get('content-type') || '').toLowerCase();
+  if (ct.includes('text/html')) throw new Error('Ese enlace es una página web, no un archivo de audio. Aquí solo sirven enlaces directos (por ejemplo, terminados en .mp3, .m4a o .wav). Para páginas como YouTube o SoundCloud usa la versión de escritorio, o descarga el audio y adjúntalo.');
+  const total = +resp.headers.get('content-length') || 0, MAX = 400 * 1048576;
+  if (total > MAX) throw new Error('El archivo supera los 400 MB.');
+  const chunks = []; let got = 0; const reader = resp.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read(); if (done) break;
+    chunks.push(value); got += value.length;
+    if (got > MAX) { reader.cancel(); throw new Error('El archivo supera los 400 MB.'); }
+    setProgress('Descargando el audio… ' + (got / 1048576).toFixed(1) + (total ? ' de ' + (total / 1048576).toFixed(1) : '') + ' MB', total ? 0.02 * got / total : 0.01);
+  }
+  const name = decodeURIComponent((new URL(url).pathname.split('/').pop() || 'audio')) || 'audio';
+  return { blob: new Blob(chunks), name };
+}
 
 async function decodeToMono16k(f) {
   const buf = await f.arrayBuffer();
@@ -172,36 +210,48 @@ function newWorker() {
 }
 
 $('go').onclick = async () => {
-  const f = file.files[0]; if (!f) return;
+  const f = file.files[0], link = $('url').value.trim(); if (!f && !validUrl()) return;
   $('formMsg').className = ''; $('formMsg').textContent = '';
-  if (f.size > 400 * 1048576) { fail('El archivo supera los 400 MB. Usa un audio más corto o conviértelo a MP3.'); return; }
-  showOnly('progCard'); $('progTitle').textContent = 'Procesando «' + f.name + '»'; setProgress('Leyendo el audio…', 0.02); startTimer();
+  if (f && f.size > 400 * 1048576) { fail('El archivo supera los 400 MB. Usa un audio más corto o conviértelo a MP3.'); return; }
+  showOnly('progCard'); $('progTitle').textContent = 'Procesando «' + (f ? f.name : link) + '»'; setProgress(f ? 'Leyendo el audio…' : 'Conectando con el enlace…', 0.01); startTimer();
+  let src = f ? { blob: f, name: f.name } : null;
+  if (!src) { try { src = await fetchAudio(link); } catch (e) { fail(e.message); return; } $('progTitle').textContent = 'Procesando «' + src.name + '»'; setProgress('Leyendo el audio…', 0.02); }
   let audio;
-  try { audio = await decodeToMono16k(f); } catch { fail('No se pudo leer el archivo como audio. Prueba con MP3, WAV o M4A.'); return; }
+  try { audio = await decodeToMono16k(src.blob); } catch { fail('No se pudo leer el archivo como audio. Prueba con MP3, WAV o M4A.'); return; }
   if (audio.length / 16000 > 3 * 3600) { fail('El audio dura más de 3 horas; divídelo en partes.'); return; }
-  job = { name: f.name.replace(/\.[^.]+$/, ''), duration: audio.length / 16000, diarized: $('diarize').checked && $('spk').value !== '1' };
+  job = { name: src.name.replace(/\.[^.]+$/, ''), duration: audio.length / 16000, diarized: $('diarize').checked && $('spk').value !== '1' };
   if (!worker) worker = newWorker();
   worker.postMessage({ type: 'run', audio, model: $('model').value, language: $('lang').value, diarize: $('diarize').checked, speakers: $('spk').value, caps }, [audio.buffer]);
 };
 $('cancel').onclick = () => { if (worker) { worker.terminate(); worker = null; } stopTimer(); showOnly('formCard'); $('formMsg').className = 'msg warn'; $('formMsg').textContent = 'Proceso cancelado.'; };
 
 /* ---------- resultado ---------- */
-function buildSegments(words) {
+const endSent = /[.?!…]["')\]»]?$/, endClause = /[,;:]["')\]»]?$/;
+/* Un cambio de interlocutor siempre abre un bloque nuevo. En modo «cycles» cada bloque dura entre 5 y 10 s:
+   se corta preferentemente al final de una oración (≥5 s), en una pausa (≥6 s) o tras una coma (≥7 s) y,
+   como tope, antes de pasar de 10 s. */
+function buildSegments(words, order, cycles) {
   const segs = []; let cur = null;
   for (const w of words) {
-    const lastEnd = cur ? cur.words[cur.words.length - 1].e : 0;
-    if (!cur || w.spk !== cur.spk || w.s - lastEnd > 2 || (cur.words.length >= 60 && /[.?!]$/.test(cur.words[cur.words.length - 1].w))) { cur = { spk: w.spk, words: [] }; segs.push(cur); }
+    let split = !cur || w.spk !== cur.spk;
+    if (!split) {
+      const prev = cur.words[cur.words.length - 1], gap = w.s - prev.e, d = prev.e - cur.words[0].s;
+      if (gap > 2) split = true;
+      else if (cycles) split = (d >= 5 && endSent.test(prev.w)) || (d >= 6 && gap >= 0.5) || (d >= 7 && endClause.test(prev.w)) || (w.e - cur.words[0].s > 10 && d >= 5);
+      else split = cur.words.length >= 60 && endSent.test(prev.w);
+    }
+    if (split) { cur = { spk: w.spk, speaker: Math.max(0, order.indexOf(w.spk)), words: [] }; segs.push(cur); }
     cur.words.push(w);
   }
-  const order = []; // 0,1,2 locales -> orden de aparición
-  for (const s of segs) { if (!order.includes(s.spk)) order.push(s.spk); s.start = s.words[0].s; s.end = s.words[s.words.length - 1].e; s.text = s.words.map((x) => x.w).join(' '); }
-  segs.forEach((s) => { s.speaker = order.indexOf(s.spk); });
-  return { segs, names: order.map((_, i) => 'Interlocutor ' + (i + 1)) };
+  for (const s of segs) { s.start = s.words[0].s; s.end = s.words[s.words.length - 1].e; s.text = s.words.map((x) => x.w).join(' '); }
+  return segs;
 }
 
 function finish(m) {
-  const { segs, names } = buildSegments(m.words);
-  result = { title: job.name, duration: m.duration, segs, names, hours: m.duration >= 3600, diarized: job.diarized };
+  const order = []; for (const w of m.words) if (!order.includes(w.spk)) order.push(w.spk);
+  result = { title: job.name, duration: m.duration, words: m.words, order, names: order.map((_, i) => 'Interlocutor ' + (i + 1)), hours: m.duration >= 3600, diarized: job.diarized };
+  result.segs = buildSegments(m.words, order, $('blockMode').value === 'cycles');
+  $('q').value = '';
   renderResult();
   showOnly('resCard');
   window.onbeforeunload = (e) => { e.preventDefault(); e.returnValue = ''; };
@@ -227,15 +277,55 @@ function renderResult() {
     const row = el('div', 'seg'); row.style.color = `var(--c${s.speaker})`;
     const who = el('div', 'who', r.names[s.speaker]); lab[s.speaker].push(who);
     const p = el('p');
-    s.words.forEach((w, k) => { const sp = el('span', 'w', w.w); sp.dataset.t = fmt(w.s, r.hours); sp.title = fmt(w.s, r.hours) + '.' + Math.floor((w.s % 1) * 10); p.append(sp); if (k < s.words.length - 1) p.append(' '); });
+    s.words.forEach((w, k) => { const sp = el('span', 'w', w.w); sp.dataset.t = fmt(w.s, r.hours); sp.dataset.s = w.s; sp.title = fmt(w.s, r.hours) + '.' + Math.floor((w.s % 1) * 10); p.append(sp); if (k < s.words.length - 1) p.append(' '); });
     const body = el('div'); body.append(who, p); row.append(el('div', 't', fmt(s.start, r.hours)), body); tr.append(row);
   }
   const approx = r.diarized && r.names.length > 0;
   $('resMsg').className = approx ? 'msg warn' : '';
   $('resMsg').textContent = approx ? 'La separación de interlocutores en el navegador es aproximada: revisa los cambios de voz y renombra a cada persona haciendo clic sobre su nombre.' : '';
+  runSearch(false);
 }
 $('wtMode').onchange = () => $('tr').classList.toggle('show-wt', $('wtMode').value === 'word');
-$('again').onclick = () => { result = null; window.onbeforeunload = null; showOnly('formCard'); file.value = ''; file.onchange(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+$('blockMode').onchange = () => { if (!result) return; result.segs = buildSegments(result.words, result.order, $('blockMode').value === 'cycles'); renderResult(); };
+
+/* ---------- búsqueda de frases ---------- */
+const normTxt = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+let hits = [], hitIdx = -1;
+function runSearch(jump = true) {
+  const tr = $('tr');
+  tr.querySelectorAll('.w.hit').forEach((s) => s.classList.remove('hit', 'cur'));
+  hits = []; hitIdx = -1;
+  const toks = $('q').value.split(/\s+/).map(normTxt).filter(Boolean);
+  const info = $('qInfo'); info.textContent = '';
+  if (!toks.length || !result) return;
+  const spans = [], norms = [];
+  tr.querySelectorAll('.w').forEach((s) => { const n = normTxt(s.textContent); if (n) { spans.push(s); norms.push(n); } });
+  const text = ' ' + norms.join(' ') + ' ', needle = toks.join(' ');
+  const starts = []; let pos = 1; norms.forEach((n) => { starts.push(pos); pos += n.length + 1; });
+  const wordAt = (c) => { let lo = 0, hi = starts.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (starts[m] <= c) lo = m; else hi = m - 1; } return lo; };
+  for (let i = text.indexOf(needle); i !== -1; i = text.indexOf(needle, i + 1)) {
+    if (i === 0) continue;
+    const a = wordAt(i), b = wordAt(i + needle.length - 1);
+    if (hits.length && hits[hits.length - 1].a >= a) continue;
+    hits.push({ a, b });
+  }
+  hits.forEach((h) => { h.spans = spans.slice(h.a, h.b + 1); h.spans.forEach((s) => s.classList.add('hit')); h.t = +h.spans[0].dataset.s; });
+  if (!hits.length) { info.textContent = 'Sin coincidencias'; return; }
+  gotoHit(0, jump);
+}
+function gotoHit(i, scroll = true) {
+  if (!hits.length) return;
+  if (hitIdx >= 0) hits[hitIdx].spans.forEach((s) => s.classList.remove('cur'));
+  hitIdx = (i + hits.length) % hits.length;
+  const h = hits[hitIdx]; h.spans.forEach((s) => s.classList.add('cur'));
+  $('qInfo').textContent = `${hitIdx + 1} de ${hits.length} · ${fmt(h.t, result.hours)}`;
+  if (scroll) h.spans[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+let qTimer; $('q').oninput = () => { clearTimeout(qTimer); qTimer = setTimeout(() => runSearch(true), 150); };
+$('q').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); gotoHit(hitIdx + (e.shiftKey ? -1 : 1)); } };
+$('qNext').onclick = () => gotoHit(hitIdx + 1);
+$('qPrev').onclick = () => gotoHit(hitIdx - 1);
+$('again').onclick = () => { result = null; window.onbeforeunload = null; showOnly('formCard'); $('url').value = ''; file.value = ''; file.onchange(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
 
 /* ---------- exportar ---------- */
 function toText() {

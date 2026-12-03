@@ -7,6 +7,8 @@ mediante transformers.js). No hay servidor que reciba, procese ni guarde audios;
 - Adjuntar un audio (MP3, WAV, M4A, OGG, FLAC, MP4…) y transcribirlo con tiempo por frase y por palabra.
 - Identifica de 1 a 3 interlocutores y los muestra con colores; se renombran con un clic.
 - Marca cada minuto en la transcripción.
+- Separa el texto en **bloques de 5 a 10 segundos** (cortando en finales de oración o pausas; un cambio de interlocutor siempre abre un bloque nuevo, por lo que ese bloque puede ser más corto). También puede mostrarse «una intervención por bloque». El PDF/TXT sigue la opción elegida.
+- **Buscador de frases** dentro de la transcripción (ignora mayúsculas y tildes, encuentra frases que cruzan bloques; Enter / Mayús+Enter para avanzar o retroceder).
 - Exporta a **PDF** (con colores), **TXT**, o copia el texto. La transcripción vive solo en la pestaña: no se guarda en ningún lugar.
 
 ## Qué se descarga y desde dónde
@@ -34,7 +36,7 @@ crea quien publica:
   del pipeline completo de escritorio): puede confundir voces en audios largos. Máximo 3 interlocutores.
 - La velocidad depende del equipo de cada visitante. Sin WebGPU funciona, pero es lento.
 - Equipos con poca memoria pueden fallar con audios muy largos (límite: 400 MB de archivo y 3 h de duración).
-- No descarga audio desde URLs (los navegadores lo bloquean entre sitios); eso solo existe en la versión de escritorio.
+- **Enlaces (URL):** se pueden pegar enlaces *directos* a un archivo de audio (.mp3, .m4a, .wav…). El navegador los descarga solo si el sitio de origen lo permite (CORS); si no, la página avisa y hay que descargar el audio y adjuntarlo. No sirven páginas como YouTube o SoundCloud (necesitan yt-dlp, que solo existe en la versión de escritorio). El audio va directo del sitio de origen a tu navegador, sin intermediarios.
 - Música o silencios largos pueden generar texto inventado por Whisper.
 
 ## Probar en tu PC
