@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Transcriptor de audio</title>
+<style>
+:root{
+  --bg:#f6f7f9;--panel:#fff;--fg:#1c1f24;--mut:#6b7280;--line:#e3e6ea;--accent:#2f5fd0;--accent-fg:#fff;
+  --err:#b42318;--errbg:#fdecea;--warnbg:#fff6e0;--warn:#8a5a00;--okbg:#e8f6ee;--ok:#176b3a;
+  --c0:hsl(215 70% 38%);--c1:hsl(355 70% 38%);--c2:hsl(140 70% 30%);--c3:hsl(28 80% 38%);--c4:hsl(280 60% 42%);--c5:hsl(175 70% 28%);
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#121417;--panel:#1b1e23;--fg:#e8eaed;--mut:#9aa0a6;--line:#2c3036;--accent:#6b93f0;--accent-fg:#0d1530;
+  --err:#ff8a80;--errbg:#3a1b1a;--warnbg:#3a2f12;--warn:#f3c969;--okbg:#14301f;--ok:#7fd9a1;
+  --c0:hsl(215 80% 70%);--c1:hsl(355 85% 72%);--c2:hsl(140 55% 60%);--c3:hsl(28 90% 64%);--c4:hsl(280 70% 74%);--c5:hsl(175 60% 56%);
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,"Segoe UI",sans-serif}
+header{padding:14px 20px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header h1{font-size:1.1rem;margin:0;flex:1}
+.pill{font-size:.78rem;padding:3px 10px;border-radius:99px;border:1px solid currentColor}
+.pill.ok{color:var(--ok);background:var(--okbg)}.pill.warn{color:var(--warn);background:var(--warnbg)}
+.wrap{max-width:900px;margin:0 auto;padding:16px 20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+h2{font-size:.95rem;margin:0 0 10px}
+.drop{display:block;border:2px dashed var(--line);border-radius:10px;padding:22px;text-align:center;color:var(--mut);cursor:pointer;transition:.15s}
+.drop.over,.drop:hover{border-color:var(--accent);color:var(--fg)}.drop b{color:var(--fg);word-break:break-all}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:12px}
+label.f{display:block;font-size:.82rem;color:var(--mut);margin-bottom:4px}
+select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit}
+.chk{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:.9rem}
+button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--fg);padding:8px 14px}
+button:hover:not(:disabled){border-color:var(--accent)}button:disabled{opacity:.55;cursor:default}
+button.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent);font-weight:600;padding:10px 18px}
+.msg{padding:10px 12px;border-radius:8px;font-size:.88rem;margin-top:12px}
+.msg.err{background:var(--errbg);color:var(--err)}.msg.warn{background:var(--warnbg);color:var(--warn)}
+.bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin:10px 0 6px}.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}
+small,.mut{color:var(--mut)}
+.tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.tools .sp{flex:1}
+.legend{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+.spk{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:99px;padding:3px 10px 3px 8px}
+.spk i{width:12px;height:12px;border-radius:50%}
+.spk input{border:0;background:transparent;font:inherit;font-weight:600;width:130px;padding:2px;color:inherit}
+.spk input:focus{outline:2px solid var(--accent);border-radius:4px}
+.tr{padding:4px 0}
+.min{margin:18px 0 4px;padding-top:6px;border-top:1px solid var(--line);color:var(--mut);font-size:.74rem;text-transform:uppercase;letter-spacing:.06em}.min:first-child{border-top:0;margin-top:4px}
+.seg{display:grid;grid-template-columns:62px 1fr;gap:8px;margin:8px 0}
+.seg .t{color:var(--mut);font-variant-numeric:tabular-nums;font-size:.85rem;padding-top:2px}
+.seg .who{font-weight:700;font-size:.85rem}.seg p{margin:2px 0 0;line-height:1.7}
+.show-wt .w::before{content:attr(data-t);font-size:.62em;opacity:.65;margin-right:2px;vertical-align:super;font-variant-numeric:tabular-nums}
+.hidden{display:none!important}
+.priv{font-size:.85rem;color:var(--mut);margin-top:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎙️ Transcriptor de audio con interlocutores</h1>
+  <span class="pill ok">Tu audio no sale de tu equipo</span>
+  <span id="devPill" class="pill warn">Revisando equipo…</span>
+</header>
+
+<div class="wrap">
+  <section class="card" id="formCard">
+    <h2>1. Adjunta tu audio</h2>
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept="audio/*,video/*,.mp3,.wav,.m4a,.ogg,.opus,.flac,.aac,.mp4,.webm" hidden>
+      <span id="dropText">Arrastra un audio aquí o <b>haz clic para adjuntar</b></span>
+    </label>
+    <div class="grid">
+      <div><label class="f" for="model">Precisión</label><select id="model"></select></div>
+      <div><label class="f" for="lang">Idioma</label>
+        <select id="lang"><option value="es" selected>Español</option><option value="auto">Detectar</option><option value="en">Inglés</option><option value="pt">Portugués</option><option value="fr">Francés</option><option value="de">Alemán</option><option value="it">Italiano</option></select></div>
+      <div><label class="f" for="spk">Cantidad de interlocutores</label>
+        <select id="spk"><option value="auto3" selected>Automático: de 1 a 3</option><option value="2">Exactamente 2</option><option value="3">Exactamente 3</option><option value="1">Exactamente 1 (sin separar voces)</option></select></div>
+    </div>
+    <label class="chk"><input type="checkbox" id="diarize" checked> Identificar interlocutores</label>
+    <div style="margin-top:14px"><button class="primary" id="go" disabled>Transcribir</button></div>
+    <div id="formMsg"></div>
+    <p class="priv">El audio se procesa dentro de tu navegador y no se envía ni se guarda en ningún servidor. Solo se descargan los modelos de transcripción (una vez; luego quedan en tu navegador) desde Hugging Face. La transcripción vive únicamente en esta pestaña: expórtala antes de cerrarla.</p>
+  </section>
+
+  <section class="card hidden" id="progCard">
+    <h2 id="progTitle">Procesando…</h2>
+    <div id="progMsg"></div>
+    <div class="bar"><i id="progBar"></i></div>
+    <div class="tools"><small id="progSub"></small><span class="sp"></span><button id="cancel">Cancelar</button></div>
+  </section>
+
+  <section class="card hidden" id="resCard">
+    <div class="tools">
+      <h2 style="margin:0" id="resTitle">Transcripción</h2><span class="sp"></span>
+      <label><select id="wtMode"><option value="seg">Tiempo por frase</option><option value="word">Tiempo en cada palabra</option></select></label>
+    </div>
+    <div class="tools" style="margin-top:10px">
+      <button id="exPdf" class="primary">Descargar PDF</button><button id="exTxt">Descargar TXT</button><button id="exCopy">Copiar texto</button>
+      <span class="sp"></span><button id="again">Nueva transcripción</button>
+    </div>
+    <div id="resMsg"></div>
+    <div class="legend" id="legend"></div>
+    <div class="tr" id="tr"></div>
+  </section>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+const fmt = (t, h) => { t = Math.floor(t); const H = Math.floor(t / 3600), M = Math.floor(t % 3600 / 60), S = t % 60; const p = (n) => String(n).padStart(2, '0'); return (H || h) ? `${H}:${p(M)}:${p(S)}` : `${p(M)}:${p(S)}`; };
+
+/* ---------- capacidades del equipo ---------- */
+const caps = { webgpu: false, f16: false };
+const MODEL_INFO = {
+  tiny:  { label: 'Borrador (muy rápido, ~40 MB)', gpu: false },
+  base:  { label: 'Rápida (~75–200 MB)', gpu: false },
+  small: { label: 'Equilibrada (~240–560 MB)', gpu: false },
+  turbo: { label: 'Máxima precisión (~740 MB, requiere WebGPU)', gpu: true },
+};
+async function detect() {
+  const forceCpu = new URLSearchParams(location.search).has('cpu'); // ?cpu=1 fuerza el procesador (diagnóstico)
+  try { if (navigator.gpu && !forceCpu) { const a = await navigator.gpu.requestAdapter(); if (a) { caps.webgpu = true; caps.f16 = a.features.has('shader-f16'); } } } catch {}
+  const pill = $('devPill');
+  pill.textContent = caps.webgpu ? 'Aceleración por tarjeta gráfica (WebGPU) ✓' : 'Sin WebGPU: usará el procesador (más lento)';
+  pill.className = 'pill ' + (caps.webgpu ? 'ok' : 'warn');
+  const sel = $('model'); sel.replaceChildren();
+  for (const [k, v] of Object.entries(MODEL_INFO)) {
+    if (v.gpu && !(caps.webgpu && caps.f16)) continue;
+    const o = el('option', '', v.label); o.value = k; sel.append(o);
+  }
+  sel.value = (caps.webgpu && caps.f16) ? 'turbo' : 'small';
+  $('go').disabled = !$('file').files[0];
+}
+detect();
+
+/* ---------- archivo ---------- */
+const drop = $('drop'), file = $('file');
+file.onchange = () => { $('dropText').replaceChildren(file.files[0] ? el('b', '', file.files[0].name) : document.createTextNode('Arrastra un audio aquí o haz clic para adjuntar')); $('go').disabled = !file.files[0]; };
+['dragenter', 'dragover'].forEach((e) => drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach((e) => drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', (ev) => { if (ev.dataTransfer.files.length) { file.files = ev.dataTransfer.files; file.onchange(); } });
+
+async function decodeToMono16k(f) {
+  const buf = await f.arrayBuffer();
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  let decoded;
+  try { decoded = await ctx.decodeAudioData(buf); } finally { ctx.close(); }
+  const off = new OfflineAudioContext(1, Math.ceil(decoded.duration * 16000), 16000);
+  const src = off.createBufferSource(); src.buffer = decoded; src.connect(off.destination); src.start();
+  return (await off.startRendering()).getChannelData(0);
+}
+
+/* ---------- ejecución ---------- */
+let worker = null, timer = null, t0 = 0, job = null, result = null;
+const showOnly = (id) => ['formCard', 'progCard', 'resCard'].forEach((x) => $(x).classList.toggle('hidden', x !== id));
+function setProgress(msg, frac, sub) { $('progMsg').textContent = msg; if (frac != null) $('progBar').style.width = Math.round(frac * 100) + '%'; if (sub != null) $('progSub').textContent = sub; }
+function fail(msg) { stopTimer(); showOnly('formCard'); const m = $('formMsg'); m.className = 'msg err'; m.textContent = msg; }
+function startTimer() { t0 = Date.now(); timer = setInterval(() => { const s = (Date.now() - t0) / 1000; $('progSub').textContent = 'Tiempo transcurrido: ' + fmt(s); }, 1000); }
+function stopTimer() { clearInterval(timer); timer = null; }
+
+function newWorker() {
+  const w = new Worker('./worker.js?v=5', { type: 'module' });
+  w.onmessage = (ev) => {
+    const m = ev.data;
+    if (m.type === 'status') setProgress(m.msg);
+    else if (m.type === 'download') { const pct = m.total ? m.loaded / m.total : 0; setProgress(`Descargando modelo… ${Math.round(pct * 100)} % (${(m.loaded / 1048576).toFixed(0)} de ${(m.total / 1048576).toFixed(0)} MB). Solo ocurre la primera vez.`, pct * 0.2); }
+    else if (m.type === 'progress') setProgress(m.msg, m.stage === 'asr' ? 0.2 + m.frac * 0.6 : 0.8 + m.frac * 0.18);
+    else if (m.type === 'result') { stopTimer(); finish(m); }
+    else if (m.type === 'error') fail('No se pudo procesar el audio: ' + m.msg);
+  };
+  w.onerror = (e) => fail('Error del navegador al cargar el motor de transcripción. Usa una versión reciente de Chrome o Edge. ' + (e.message || ''));
+  return w;
+}
+
+$('go').onclick = async () => {
+  const f = file.files[0]; if (!f) return;
+  $('formMsg').className = ''; $('formMsg').textContent = '';
+  if (f.size > 400 * 1048576) { fail('El archivo supera los 400 MB. Usa un audio más corto o conviértelo a MP3.'); return; }
+  showOnly('progCard'); $('progTitle').textContent = 'Procesando «' + f.name + '»'; setProgress('Leyendo el audio…', 0.02); startTimer();
+  let audio;
+  try { audio = await decodeToMono16k(f); } catch { fail('No se pudo leer el archivo como audio. Prueba con MP3, WAV o M4A.'); return; }
+  if (audio.length / 16000 > 3 * 3600) { fail('El audio dura más de 3 horas; divídelo en partes.'); return; }
+  job = { name: f.name.replace(/\.[^.]+$/, ''), duration: audio.length / 16000, diarized: $('diarize').checked && $('spk').value !== '1' };
+  if (!worker) worker = newWorker();
+  worker.postMessage({ type: 'run', audio, model: $('model').value, language: $('lang').value, diarize: $('diarize').checked, speakers: $('spk').value, caps }, [audio.buffer]);
+};
+$('cancel').onclick = () => { if (worker) { worker.terminate(); worker = null; } stopTimer(); showOnly('formCard'); $('formMsg').className = 'msg warn'; $('formMsg').textContent = 'Proceso cancelado.'; };
+
+/* ---------- resultado ---------- */
+function buildSegments(words) {
+  const segs = []; let cur = null;
+  for (const w of words) {
+    const lastEnd = cur ? cur.words[cur.words.length - 1].e : 0;
+    if (!cur || w.spk !== cur.spk || w.s - lastEnd > 2 || (cur.words.length >= 60 && /[.?!]$/.test(cur.words[cur.words.length - 1].w))) { cur = { spk: w.spk, words: [] }; segs.push(cur); }
+    cur.words.push(w);
+  }
+  const order = []; // 0,1,2 locales -> orden de aparición
+  for (const s of segs) { if (!order.includes(s.spk)) order.push(s.spk); s.start = s.words[0].s; s.end = s.words[s.words.length - 1].e; s.text = s.words.map((x) => x.w).join(' '); }
+  segs.forEach((s) => { s.speaker = order.indexOf(s.spk); });
+  return { segs, names: order.map((_, i) => 'Interlocutor ' + (i + 1)) };
+}
+
+function finish(m) {
+  const { segs, names } = buildSegments(m.words);
+  result = { title: job.name, duration: m.duration, segs, names, hours: m.duration >= 3600, diarized: job.diarized };
+  renderResult();
+  showOnly('resCard');
+  window.onbeforeunload = (e) => { e.preventDefault(); e.returnValue = ''; };
+  $('resCard').scrollIntoView({ behavior: 'smooth' });
+}
+
+function renderResult() {
+  const r = result;
+  $('resTitle').textContent = 'Transcripción · ' + fmt(r.duration, r.hours);
+  const lab = r.names.map(() => []);
+  const legend = $('legend'); legend.replaceChildren();
+  r.names.forEach((n, i) => {
+    const chip = el('div', 'spk'); chip.style.color = `var(--c${i})`;
+    const dot = el('i'); dot.style.background = `var(--c${i})`;
+    const inp = el('input'); inp.value = n; inp.maxLength = 60; inp.title = 'Haz clic para renombrar';
+    inp.onchange = () => { r.names[i] = inp.value.trim() || n; inp.value = r.names[i]; lab[i].forEach((l) => (l.textContent = r.names[i])); };
+    chip.append(dot, inp); legend.append(chip);
+  });
+  const tr = $('tr'); tr.replaceChildren(); let lastMin = -1;
+  for (const s of r.segs) {
+    const mi = Math.floor(s.start / 60);
+    if (mi !== lastMin) { tr.append(el('div', 'min', 'Minuto ' + mi)); lastMin = mi; }
+    const row = el('div', 'seg'); row.style.color = `var(--c${s.speaker})`;
+    const who = el('div', 'who', r.names[s.speaker]); lab[s.speaker].push(who);
+    const p = el('p');
+    s.words.forEach((w, k) => { const sp = el('span', 'w', w.w); sp.dataset.t = fmt(w.s, r.hours); sp.title = fmt(w.s, r.hours) + '.' + Math.floor((w.s % 1) * 10); p.append(sp); if (k < s.words.length - 1) p.append(' '); });
+    const body = el('div'); body.append(who, p); row.append(el('div', 't', fmt(s.start, r.hours)), body); tr.append(row);
+  }
+  const approx = r.diarized && r.names.length > 0;
+  $('resMsg').className = approx ? 'msg warn' : '';
+  $('resMsg').textContent = approx ? 'La separación de interlocutores en el navegador es aproximada: revisa los cambios de voz y renombra a cada persona haciendo clic sobre su nombre.' : '';
+}
+$('wtMode').onchange = () => $('tr').classList.toggle('show-wt', $('wtMode').value === 'word');
+$('again').onclick = () => { result = null; window.onbeforeunload = null; showOnly('formCard'); file.value = ''; file.onchange(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+
+/* ---------- exportar ---------- */
+function toText() {
+  const r = result;
+  return [`Transcripción: ${r.title}`, `Duración: ${fmt(r.duration, r.hours)}`, '', ...r.segs.map((s) => `[${fmt(s.start, r.hours)}] ${r.names[s.speaker]}: ${s.text}`)].join('\n') + '\n';
+}
+function save(blob, name) { const a = el('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+const safeName = () => (result.title || 'transcripcion').replace(/[^\w\- áéíóúñÁÉÍÓÚÑ]/g, '_').slice(0, 60);
+$('exTxt').onclick = () => save(new Blob(['﻿' + toText()], { type: 'text/plain;charset=utf-8' }), safeName() + '.txt');
+$('exCopy').onclick = async () => { try { await navigator.clipboard.writeText(toText()); $('exCopy').textContent = '¡Copiado!'; setTimeout(() => ($('exCopy').textContent = 'Copiar texto'), 1800); } catch { alert('No se pudo copiar. Usa «Descargar TXT».'); } };
+
+function hsl2rgb(h, s, l) { s /= 100; l /= 100; const k = (n) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l), f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))); return [f(0), f(8), f(4)].map((x) => Math.round(x * 255)); }
+const PDF_COLORS = [[215, 70, 38], [355, 70, 38], [140, 70, 30], [28, 80, 38], [280, 60, 42], [175, 70, 28]].map((c) => hsl2rgb(...c));
+const pdfSafe = (t) => t.replace(/[“”«»]/g, '"').replace(/[‘’]/g, "'").replace(/…/g, '...').replace(/[–—]/g, '-').replace(/[^\x09\x0A\x0D\x20-\x7E¡-ÿ]/g, '');
+
+$('exPdf').onclick = () => {
+  if (!window.jspdf) { alert('No se pudo cargar el generador de PDF (revisa tu conexión). Usa «Descargar TXT» mientras tanto.'); return; }
+  const r = result, doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
+  const M = 18, W = 210 - 2 * M, BOT = 297 - 18; let y = M;
+  const need = (h) => { if (y + h > BOT) { doc.addPage(); y = M; } };
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(30); doc.text(pdfSafe(r.title), M, y); y += 7;
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(110); doc.text('Duración ' + fmt(r.duration, r.hours) + ' · ' + new Date().toLocaleDateString('es-CL'), M, y); y += 6;
+  let x = M; r.names.forEach((n, i) => { const c = PDF_COLORS[i % 6]; doc.setFillColor(...c); doc.circle(x + 1.5, y - 1, 1.5, 'F'); doc.setTextColor(...c); doc.setFont('helvetica', 'bold'); doc.text(pdfSafe(n), x + 4.5, y); x += 8 + doc.getTextWidth(pdfSafe(n)) + 4; }); y += 8;
+  let lastMin = -1;
+  for (const s of r.segs) {
+    const mi = Math.floor(s.start / 60);
+    if (mi !== lastMin) { need(10); y += 2; doc.setDrawColor(210); doc.line(M, y, M + W, y); y += 4.5; doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(130); doc.text('MINUTO ' + mi, M, y); y += 5; lastMin = mi; }
+    const c = PDF_COLORS[s.speaker % 6];
+    doc.setFontSize(10.5); doc.setFont('helvetica', 'normal');
+    const lines = doc.splitTextToSize(pdfSafe(s.text), W - 16);
+    need(5 + 5 * Math.min(lines.length, 3));
+    doc.setTextColor(120); doc.setFontSize(9); doc.text(fmt(s.start, r.hours), M, y);
+    doc.setTextColor(...c); doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text(pdfSafe(r.names[s.speaker]), M + 16, y); y += 5;
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(10.5);
+    for (const ln of lines) { need(5); doc.text(ln, M + 16, y); y += 5; }
+    y += 2.5;
+  }
+  doc.save(safeName() + '.pdf');
+};
+</script>
+</body>
+</html>
